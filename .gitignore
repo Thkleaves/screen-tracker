@@ -1,0 +1,17 @@
+# Rust build output
+/target
+
+# IDE / tools local data
+.codegraph/
+.reasonix/
+
+# Local Cargo config
+.cargo/
+
+# Database files (prevent accidental activity.db upload)
+*.db
+*.db-wal
+*.db-shm
+
+# Log files
+*.log

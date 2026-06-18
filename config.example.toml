@@ -1,0 +1,22 @@
+[ai]
+# 是否启用 AI 总结功能
+enabled = true
+
+# AI API 地址（兼容 OpenAI Chat Completions 格式的都可）
+# - OpenAI:    https://api.openai.com/v1/chat/completions
+# - DeepSeek:  https://api.deepseek.com/v1/chat/completions
+# - Ollama:    http://localhost:11434/v1/chat/completions
+api_url = "https://api.openai.com/v1/chat/completions"
+
+# 模型名（根据 API 服务选择）
+# - OpenAI:    gpt-4o-mini, gpt-4o
+# - DeepSeek:  deepseek-chat
+# - Ollama:    llama3.2, qwen2.5 等
+model = "gpt-4o-mini"
+
+# API Key
+# 也可以设置环境变量 SCREEN_TRACKER_AI_KEY（优先级更高）
+api_key = "sk-your-api-key-here"
+
+# 系统提示词（可自定义 AI 的角色和分析风格）
+system_prompt = "你是用户的桌面活动分析助手。根据屏幕使用时间数据，简洁总结用户的今日活动，分析生产力并提出改进建议，200字以内。"

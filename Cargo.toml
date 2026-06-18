@@ -1,0 +1,47 @@
+[package]
+name = "screen-tracker"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "screen-tracker"
+path = "src/main.rs"
+
+[dependencies]
+# Windows API — 获取前台窗口信息
+windows = { version = "0.58", features = [
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Foundation",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+
+# SQLite 存储
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+# Web 框架
+axum = "0.7"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.5", features = ["fs", "cors"] }
+
+# 序列化
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# CLI 参数解析
+clap = { version = "4", features = ["derive"] }
+
+# 时间处理
+chrono = { version = "0.4", features = ["serde"] }
+
+# 日志
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# HTTP 客户端（调用 AI API）
+reqwest = { version = "0.12", features = ["json"] }
+
+# TOML 解析（用户配置）
+toml = "0.8"
+tracing-appender = "0.2"

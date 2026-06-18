@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Screen Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #0f0f13;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 16px 24px; background: #1a1a24; border-radius: 12px;
+            margin-bottom: 20px; border: 1px solid #2a2a3a;
+        }
+        header h1 { font-size: 20px; font-weight: 600; color: #fff; }
+        header h1 span { color: #7c5cfc; }
+        #current-time { color: #888; font-size: 14px; }
+        .current-activity {
+            background: #1a1a24; border: 1px solid #2a2a3a; border-radius: 12px;
+            padding: 16px 24px; margin-bottom: 20px;
+            display: flex; align-items: center; justify-content: space-between;
+            transition: all 0.5s ease;
+        }
+        @keyframes pulse {
+            0%, 100% { border-color: #2a2a3a; box-shadow: 0 0 0 0 rgba(124, 92, 252, 0); }
+            50% { border-color: #7c5cfc55; box-shadow: 0 0 0 4px rgba(124, 92, 252, 0.15); }
+        }
+        .current-activity.active { animation: pulse 3s ease-in-out infinite; }
+        .current-activity.idle { border-color: #2a2a3a; animation: none; opacity: 0.5; }
+        .current-activity .label { color: #888; font-size: 13px; }
+        .current-activity .app { color: #fff; font-size: 18px; font-weight: 500; }
+        .current-activity .title { color: #aaa; font-size: 14px; }
+        .current-activity .duration {
+            background: #7c5cfc22; color: #7c5cfc; padding: 6px 16px;
+            border-radius: 8px; font-size: 14px; font-weight: 500;
+        }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+        .card {
+            background: #1a1a24; border: 1px solid #2a2a3a; border-radius: 12px;
+            padding: 20px; overflow: hidden;
+        }
+        .card h2 { font-size: 15px; color: #888; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 1px; }
+        .app-list { list-style: none; }
+        .app-list li {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 0; border-bottom: 1px solid #2a2a3a;
+        }
+        .app-list li:last-child { border-bottom: none; }
+        .app-list .app-info { flex: 1; }
+        .app-list .app-name { color: #fff; font-size: 14px; }
+        .app-list .app-sessions { color: #666; font-size: 12px; }
+        .app-list .app-time { color: #7c5cfc; font-weight: 500; font-size: 14px; }
+        .bar-container { margin-top: 4px; height: 4px; background: #2a2a3a; border-radius: 2px; overflow: hidden; }
+        .bar-fill { height: 100%; background: #7c5cfc; border-radius: 2px; transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        .timeline {
+            max-height: 400px; overflow-y: auto;
+        }
+        .timeline::-webkit-scrollbar { width: 6px; }
+        .timeline::-webkit-scrollbar-track { background: transparent; }
+        .timeline::-webkit-scrollbar-thumb { background: #3a3a4a; border-radius: 3px; }
+        .timeline-item {
+            display: flex; align-items: center; padding: 8px 0;
+            border-bottom: 1px solid #252535; font-size: 13px;
+        }
+        .timeline-item .time { color: #666; width: 80px; flex-shrink: 0; }
+        .timeline-item .tl-app { color: #7c5cfc; width: 120px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .timeline-item .tl-title { color: #999; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .timeline-item .tl-duration { color: #666; width: 50px; text-align: right; }
+        .chart-container { height: 300px; position: relative; }
+        .empty-state { color: #555; text-align: center; padding: 40px 20px; font-size: 14px; }
+        .footer { text-align: center; color: #444; font-size: 12px; margin-top: 20px; padding: 16px; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+        .badge-active { background: #22c55e22; color: #22c55e; }
+        .badge-inactive { background: #555; color: #aaa; }
+        #summary-btn {
+            background: #7c5cfc; color: #fff; border: none; padding: 8px 20px;
+            border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;
+            transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+        }
+        #summary-btn:hover { background: #6a4be0; }
+        #summary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        #pause-btn {
+            background: transparent; color: #aaa; border: 1px solid #3a3a4a;
+            padding: 6px 14px; border-radius: 8px; cursor: pointer;
+            font-size: 13px; transition: all 0.2s;
+        }
+        #pause-btn:hover { border-color: #7c5cfc; color: #fff; }
+        #pause-btn.paused { background: #ef444422; border-color: #ef444455; color: #ef4444; }
+        .summary-text {
+            color: #bbb; font-size: 14px; line-height: 1.8; margin-top: 8px;
+            white-space: pre-wrap; min-height: 60px;
+        }
+        .summary-text .hint { color: #555; font-style: italic; }
+        .summary-text strong { color: #7c5cfc; display: block; margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>Screen <span>Tracker</span></h1>
+        <div id="current-time"></div>
+    </header>
+
+    <div class="current-activity" id="current-activity">
+        <div>
+            <div class="label">当前活动</div>
+            <div class="app" id="current-app">—</div>
+            <div class="title" id="current-title">-</div>
+        </div>
+        <div>
+        <div style="display:flex;align-items:center;gap:12px;">
+            <button id="pause-btn" onclick="togglePause()">⏸ 暂停</button>
+            <div class="duration" id="current-duration">--:--</div>
+        </div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h2>&#x1f4ca; 应用使用排行</h2>
+            <ul class="app-list" id="app-list"></ul>
+        </div>
+        <div class="card">
+            <h2>&#x1f4c8; 分布图</h2>
+            <div class="chart-container">
+                <canvas id="pie-chart"></canvas>
+            </div>
+        </div>
+        <div class="card" style="grid-column: 1 / -1;">
+            <h2>&#x23f1; 时间线</h2>
+            <div class="timeline" id="timeline"></div>
+        </div>
+    </div>
+
+    <div class="card" id="summary-card" style="margin-top: 20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h2>&#x1f916; 今日总结</h2>
+            <button id="summary-btn" onclick="generateSummary()">&#x1f504; 生成总结</button>
+        </div>
+        <div id="summary-content" class="summary-text">
+            <span class="hint">点击按钮让 AI 分析今天的活动记录</span>
+        </div>
+    </div>
+
+    <div class="footer">Screen Tracker v0.1.0 &#x2014; 数据存储在本地，不上传任何信息</div>
+</div>
+
+<script>
+let pieChart = null;
+
+function formatTime(seconds) {
+    if (!seconds || seconds < 0) return '0s';
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    if (h > 0) return h + 'h ' + m + 'm';
+    if (m > 0) return m + 'm ' + s + 's';
+    return s + 's';
+}
+
+function formatDuration(seconds) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    return pad(h) + ':' + pad(m) + ':' + pad(s);
+}
+function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+const APP_COLORS = [
+    '#7c5cfc', '#22c55e', '#f59e0b', '#ef4444', '#3b82f6',
+    '#ec4899', '#14b8a6', '#f97316', '#8b5cf6', '#06b6d4'
+];
+const appColorMap = {};
+function getAppColor(appName) {
+    if (!appColorMap[appName]) {
+        appColorMap[appName] = APP_COLORS[Object.keys(appColorMap).length % APP_COLORS.length];
+    }
+    return appColorMap[appName];
+}
+
+function updateTime() {
+    const now = new Date();
+    document.getElementById('current-time').textContent =
+        now.toLocaleDateString('zh-CN') + ' ' + now.toLocaleTimeString('zh-CN');
+}
+
+function fetchToday() {
+    fetch('/api/today')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var list = document.getElementById('app-list');
+            if (!data || data.length === 0) {
+                list.innerHTML = '<li class="empty-state">暂无数据 &#x2014; 追踪器正在后台运行</li>';
+                return;
+            }
+            var maxSeconds = data[0].total_seconds || 1;
+            var html = '';
+            for (var i = 0; i < data.length; i++) {
+                var item = data[i];
+                var pct = (item.total_seconds / maxSeconds * 100).toFixed(1);
+                html += '<li><div class="app-info">'
+                    + '<div class="app-name">' + escHtml(item.app_name) + '</div>'
+                    + '<div style="display:flex;justify-content:space-between;">'
+                    + '<span class="app-sessions">' + item.sessions + ' 次会话</span>'
+                    + '<span class="app-time">' + formatTime(item.total_seconds) + '</span></div>'
+                    + '<div class="bar-container"><div class="bar-fill" style="width:' + pct + '%"></div></div>'
+                    + '</div></li>';
+            }
+            list.innerHTML = html;
+            updatePieChart(data);
+        })
+        .catch(function() {});
+}
+
+function updatePieChart(data) {
+    var total = 0;
+    for (var i = 0; i < data.length; i++) total += data[i].total_seconds;
+    if (total === 0) return;
+
+    var MIN_PCT = 2;
+    var MAX_ITEMS = 6;
+    var items = [];
+    var other = 0;
+    for (var i = 0; i < data.length; i++) {
+        var pct = (data[i].total_seconds / total) * 100;
+        if (pct >= MIN_PCT && items.length < MAX_ITEMS) {
+            items.push(data[i]);
+        } else {
+            other += data[i].total_seconds;
+        }
+    }
+
+    var labels = [];
+    var values = [];
+    var colors = [];
+    for (var i = 0; i < items.length; i++) {
+        labels.push(items[i].app_name);
+        values.push(items[i].total_seconds);
+        colors.push(getAppColor(items[i].app_name));
+    }
+    if (other > 0) { labels.push('其他'); values.push(other); colors.push('#3a3a5c'); }
+
+    var ctx = document.getElementById('pie-chart').getContext('2d');
+
+    if (!pieChart) {
+        pieChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: colors,
+                    borderColor: '#0f0f13',
+                    borderWidth: 2,
+                    spacing: 2,
+                    hoverOffset: 10,
+                    hoverBorderWidth: 6,
+                    hoverBorderColor: '#ffffff33',
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                onHover: function(evt, elements) {
+                    evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+                },
+                plugins: {
+                    legend: {
+                        position: 'right',
+                        labels: {
+                            color: '#aaa',
+                            font: { size: 11 },
+                            padding: 14,
+                            usePointStyle: true,
+                            pointStyleWidth: 10
+                        }
+                    },
+                    tooltip: {
+                        backgroundColor: '#1e1e2e',
+                        titleColor: '#ffffff',
+                        bodyColor: '#dddddd',
+                        borderColor: '#7c5cfc55',
+                        borderWidth: 1,
+                        cornerRadius: 8,
+                        padding: 12,
+                        displayColors: true,
+                        boxPadding: 4,
+                        callbacks: {
+                            label: function(ctx2) {
+                                var ds = ctx2.chart.data.datasets[0].data;
+                                var curTotal = 0;
+                                for (var i = 0; i < ds.length; i++) curTotal += ds[i];
+                                var pct = ((ctx2.parsed / curTotal) * 100).toFixed(1);
+                                return ctx2.label + ': ' + formatTime(ctx2.parsed) + ' (' + pct + '%)';
+                            }
+                        }
+                    }
+                },
+                animation: { animateRotate: true, duration: 400 }
+            }
+        });
+    } else {
+        pieChart.data.labels = labels;
+        pieChart.data.datasets[0].data = values;
+        pieChart.data.datasets[0].backgroundColor = colors;
+        pieChart.setActiveElements([]);
+        pieChart.update();
+    }
+}
+function fetchCurrent() {
+    fetch('/api/current')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var card = document.getElementById('current-activity');
+            if (data.active) {
+                document.getElementById('current-app').textContent = data.app_name;
+                document.getElementById('current-title').textContent = data.window_title || '-';
+                document.getElementById('current-duration').textContent = formatDuration(data.elapsed_seconds);
+                card.classList.add('active');
+                card.classList.remove('idle');
+            } else {
+                document.getElementById('current-app').textContent = '-';
+                document.getElementById('current-title').textContent = '无活跃记录';
+                document.getElementById('current-duration').textContent = '--:--';
+                card.classList.add('idle');
+                card.classList.remove('active');
+            }
+        })
+        .catch(function(e) {
+            console.error('fetchCurrent failed:', e);
+            document.getElementById('current-title').textContent = 'connecting...';
+        });
+}
+
+function fetchTimeline() {
+    fetch('/api/timeline')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var tl = document.getElementById('timeline');
+            if (!data || data.length === 0) {
+                tl.innerHTML = '<div class="empty-state">暂无时间线数据</div>';
+                return;
+            }
+            var html = '';
+            for (var i = 0; i < data.length; i++) {
+                var item = data[i];
+                var start = item.start_time ? item.start_time.substring(11, 19) : '--:--:--';
+                var end = item.end_time ? item.end_time.substring(11, 19) : '进行中';
+                html += '<div class="timeline-item">'
+                    + '<span class="time">' + escHtml(start) + '</span>'
+                    + '<span class="tl-app">' + escHtml(item.app_name) + '</span>'
+                    + '<span class="tl-title">' + escHtml(item.window_title || '&#x2014;') + '</span>'
+                    + '<span class="tl-duration">' + item.duration_seconds + 's</span>'
+                    + '</div>';
+            }
+            tl.innerHTML = html;
+        })
+        .catch(function() {});
+}
+
+function escHtml(s) {
+    var div = document.createElement('div');
+    div.textContent = s;
+    return div.innerHTML;
+}
+
+async function generateSummary() {
+    var btn = document.getElementById('summary-btn');
+    var content = document.getElementById('summary-content');
+    btn.disabled = true;
+    btn.textContent = '分析中...';
+
+    try {
+        var resp = await fetch('/api/summary', { method: 'POST' });
+        var data = await resp.json();
+        var html = '';
+        if (data.source === 'ai') {
+            html = '<strong>AI 分析</strong><br>' + escHtml(data.summary).replace(/\n/g, '<br>');
+            if (data.usage) {
+                html += '<br><span style="color:#555;font-size:12px">(消耗 ' + data.usage.prompt_tokens + ' tokens)</span>';
+            }
+        } else {
+            html = '<strong>自动摘要</strong><br>' + escHtml(data.summary).replace(/\n/g, '<br>');
+        }
+        content.innerHTML = html;
+    } catch(e) {
+        content.innerHTML = '<span style="color:#ef4444">请求失败</span>';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '重新生成';
+    }
+}
+
+
+function togglePause() {
+    var btn = document.getElementById("pause-btn");
+    btn.disabled = true;
+    fetch("/api/pause", { method: "POST" })
+        .then(function(r) { return r.json(); })
+        .then(function(data) { updatePauseUI(data.paused); })
+        .catch(function(e) { console.error("Pause failed:", e); })
+        .finally(function() { btn.disabled = false; });
+}
+
+function fetchPaused() {
+    fetch("/api/paused")
+        .then(function(r) { return r.json(); })
+        .then(function(data) { updatePauseUI(data.paused); })
+        .catch(function() {});
+}
+
+function updatePauseUI(paused) {
+    var btn = document.getElementById("pause-btn");
+    if (paused) {
+        btn.textContent = "▶ 恢复";
+        btn.classList.add("paused");
+    } else {
+        btn.textContent = "⏸ 暂停";
+        btn.classList.remove("paused");
+    }
+}
+
+updateTime();
+fetchToday();
+fetchCurrent();
+fetchTimeline();
+fetchPaused();
+setInterval(updateTime, 1000);
+setInterval(fetchToday, 5000);
+setInterval(fetchCurrent, 5000);
+setInterval(fetchTimeline, 5000);
+setInterval(fetchPaused, 5000);
+</script>
+</body>
+</html>
