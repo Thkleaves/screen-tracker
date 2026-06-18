@@ -49,6 +49,9 @@ pub struct TimelineEntry {
     pub start_time: String, pub end_time: Option<String>, pub duration_seconds: i64,
 }
 
+#[derive(Deserialize)]
+pub struct DateQuery { pub date: Option<String> }
+
 #[derive(Serialize)]
 pub struct CurrentActivity { pub app_name: String, pub window_title: String, pub elapsed_seconds: i64, pub active: bool }
 
@@ -71,14 +74,15 @@ struct AiMessageContent { content: String }
 #[derive(Deserialize)]
 struct AiUsage { prompt_tokens: u32, completion_tokens: u32 }
 
-async fn get_today(State(db): State<AppState>) -> ApiResult<Vec<AppSummary>> {
+async fn get_today(State(db): State<AppState>, Query(q): Query<DateQuery>) -> ApiResult<Vec<AppSummary>> {
     let db = lock_db!(db);
+    let date_str = q.date.clone().unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
     let mut stmt = db.prepare(
         "SELECT app_name, SUM(duration_seconds), COUNT(*)
-         FROM activity_log WHERE date(start_time) = date('now', 'localtime')
+         FROM activity_log WHERE date(start_time) = ?1
          GROUP BY app_name ORDER BY SUM(duration_seconds) DESC",
     ).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("SQL: {}", e)))?;
-    let rows = stmt.query_map([], |row| {
+    let rows = stmt.query_map(rusqlite::params![date_str], |row| {
         Ok(AppSummary { app_name: row.get(0)?, total_seconds: row.get(1)?, sessions: row.get(2)? })
     }).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("query: {}", e)))?;
     let result: Vec<AppSummary> = rows.filter_map(|r| r.ok()).collect();
@@ -119,14 +123,15 @@ async fn get_current(State(db): State<AppState>) -> ApiResult<CurrentActivity> {
     }
 }
 
-async fn get_timeline(State(db): State<AppState>) -> ApiResult<Vec<TimelineEntry>> {
+async fn get_timeline(State(db): State<AppState>, Query(q): Query<DateQuery>) -> ApiResult<Vec<TimelineEntry>> {
     let db = lock_db!(db);
+    let date_str = q.date.clone().unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
     let mut stmt = db.prepare(
         "SELECT id, app_name, window_title, start_time, end_time, duration_seconds
-         FROM activity_log WHERE date(start_time) = date('now', 'localtime')
+         FROM activity_log WHERE date(start_time) = ?1
          ORDER BY start_time DESC LIMIT 500",
     ).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("SQL: {}", e)))?;
-    let rows = stmt.query_map([], |row| {
+    let rows = stmt.query_map(rusqlite::params![date_str], |row| {
         Ok(TimelineEntry {
             id: row.get(0)?, app_name: row.get(1)?, window_title: row.get(2)?,
             start_time: row.get(3)?, end_time: row.get(4)?, duration_seconds: row.get(5)?,

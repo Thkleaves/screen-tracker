@@ -23,6 +23,15 @@
         header h1 { font-size: 20px; font-weight: 600; color: #fff; }
         header h1 span { color: #7c5cfc; }
         #current-time { color: #888; font-size: 14px; }
+        .date-nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+        .date-nav button {
+            background: #2a2a3a; color: #ccc; border: none;
+            padding: 4px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+        }
+        .date-nav button:hover:not(:disabled) { background: #3a3a5c; color: #fff; }
+        .date-nav button:disabled { opacity: 0.3; cursor: default; }
+        #date-label { color: #aaa; font-size: 14px; min-width: 80px; text-align: center; }
+        #btn-today { color: #7c5cfc; }
         .current-activity {
             background: #1a1a24; border: 1px solid #2a2a3a; border-radius: 12px;
             padding: 16px 24px; margin-bottom: 20px;
@@ -108,8 +117,13 @@
     <header>
         <h1>Screen <span>Tracker</span></h1>
         <div id="current-time"></div>
+        <div class="date-nav">
+            <button id="btn-prev" onclick="changeDate(-1)" title="前一天">◀</button>
+            <span id="date-label">今日</span>
+            <button id="btn-next" onclick="changeDate(1)" title="后一天">▶</button>
+            <button id="btn-today" onclick="goToday()" style="display:none;">回到今天</button>
+        </div>
     </header>
-
     <div class="current-activity" id="current-activity">
         <div>
             <div class="label">当前活动</div>
@@ -123,7 +137,6 @@
         </div>
         </div>
     </div>
-
     <div class="grid">
         <div class="card">
             <h2>&#x1f4ca; 应用使用排行</h2>
@@ -140,7 +153,6 @@
             <div class="timeline" id="timeline"></div>
         </div>
     </div>
-
     <div class="card" id="summary-card" style="margin-top: 20px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
             <h2>&#x1f916; 今日总结</h2>
@@ -150,13 +162,18 @@
             <span class="hint">点击按钮让 AI 分析今天的活动记录</span>
         </div>
     </div>
-
     <div class="footer">Screen Tracker v0.1.0 &#x2014; 数据存储在本地，不上传任何信息</div>
 </div>
-
 <script>
 let pieChart = null;
-
+var currentDate = new Date();
+var todayDate = new Date();
+function formatDateStr(d) {
+    var y = d.getFullYear();
+    var m = (d.getMonth() + 1).toString().padStart(2, '0');
+    var day = d.getDate().toString().padStart(2, '0');
+    return y + '-' + m + '-' + day;
+}
 function formatTime(seconds) {
     if (!seconds || seconds < 0) return '0s';
     const h = Math.floor(seconds / 3600);
@@ -166,7 +183,6 @@ function formatTime(seconds) {
     if (m > 0) return m + 'm ' + s + 's';
     return s + 's';
 }
-
 function formatDuration(seconds) {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
@@ -174,7 +190,6 @@ function formatDuration(seconds) {
     return pad(h) + ':' + pad(m) + ':' + pad(s);
 }
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
-
 const APP_COLORS = [
     '#7c5cfc', '#22c55e', '#f59e0b', '#ef4444', '#3b82f6',
     '#ec4899', '#14b8a6', '#f97316', '#8b5cf6', '#06b6d4'
@@ -186,15 +201,41 @@ function getAppColor(appName) {
     }
     return appColorMap[appName];
 }
-
+function updateDateUI() {
+    var label = document.getElementById("date-label");
+    var btnToday = document.getElementById("btn-today");
+    var btnNext = document.getElementById("btn-next");
+    var d = formatDateStr(currentDate);
+    var t = formatDateStr(todayDate);
+    if (d === t) {
+        label.textContent = "今日";
+        btnToday.style.display = "none";
+    } else {
+        label.textContent = d;
+        btnToday.style.display = "inline-block";
+    }
+    btnNext.disabled = (d >= t);
+}
+function changeDate(offset) {
+    currentDate.setDate(currentDate.getDate() + offset);
+    updateDateUI();
+    fetchToday();
+    fetchTimeline();
+}
+function goToday() {
+    currentDate = new Date();
+    updateDateUI();
+    fetchToday();
+    fetchTimeline();
+}
 function updateTime() {
     const now = new Date();
     document.getElementById('current-time').textContent =
         now.toLocaleDateString('zh-CN') + ' ' + now.toLocaleTimeString('zh-CN');
 }
-
 function fetchToday() {
-    fetch('/api/today')
+    var dateStr = formatDateStr(currentDate);
+    fetch('/api/today?date=' + dateStr)
         .then(function(r) { return r.json(); })
         .then(function(data) {
             var list = document.getElementById('app-list');
@@ -220,12 +261,10 @@ function fetchToday() {
         })
         .catch(function() {});
 }
-
 function updatePieChart(data) {
     var total = 0;
     for (var i = 0; i < data.length; i++) total += data[i].total_seconds;
     if (total === 0) return;
-
     var MIN_PCT = 2;
     var MAX_ITEMS = 6;
     var items = [];
@@ -238,7 +277,6 @@ function updatePieChart(data) {
             other += data[i].total_seconds;
         }
     }
-
     var labels = [];
     var values = [];
     var colors = [];
@@ -248,9 +286,7 @@ function updatePieChart(data) {
         colors.push(getAppColor(items[i].app_name));
     }
     if (other > 0) { labels.push('其他'); values.push(other); colors.push('#3a3a5c'); }
-
     var ctx = document.getElementById('pie-chart').getContext('2d');
-
     if (!pieChart) {
         pieChart = new Chart(ctx, {
             type: 'doughnut',
@@ -340,9 +376,9 @@ function fetchCurrent() {
             document.getElementById('current-title').textContent = 'connecting...';
         });
 }
-
 function fetchTimeline() {
-    fetch('/api/timeline')
+    var dateStr = formatDateStr(currentDate);
+    fetch('/api/timeline?date=' + dateStr)
         .then(function(r) { return r.json(); })
         .then(function(data) {
             var tl = document.getElementById('timeline');
@@ -366,19 +402,16 @@ function fetchTimeline() {
         })
         .catch(function() {});
 }
-
 function escHtml(s) {
     var div = document.createElement('div');
     div.textContent = s;
     return div.innerHTML;
 }
-
 async function generateSummary() {
     var btn = document.getElementById('summary-btn');
     var content = document.getElementById('summary-content');
     btn.disabled = true;
     btn.textContent = '分析中...';
-
     try {
         var resp = await fetch('/api/summary', { method: 'POST' });
         var data = await resp.json();
@@ -399,8 +432,6 @@ async function generateSummary() {
         btn.textContent = '重新生成';
     }
 }
-
-
 function togglePause() {
     var btn = document.getElementById("pause-btn");
     btn.disabled = true;
@@ -410,14 +441,12 @@ function togglePause() {
         .catch(function(e) { console.error("Pause failed:", e); })
         .finally(function() { btn.disabled = false; });
 }
-
 function fetchPaused() {
     fetch("/api/paused")
         .then(function(r) { return r.json(); })
         .then(function(data) { updatePauseUI(data.paused); })
         .catch(function() {});
 }
-
 function updatePauseUI(paused) {
     var btn = document.getElementById("pause-btn");
     if (paused) {
@@ -428,8 +457,8 @@ function updatePauseUI(paused) {
         btn.classList.remove("paused");
     }
 }
-
 updateTime();
+updateDateUI();
 fetchToday();
 fetchCurrent();
 fetchTimeline();
